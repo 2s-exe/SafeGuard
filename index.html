@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  index.html — Dashboard Sécurité des Personnes
+  ============================================================
+  Ce fichier fait 3 choses :
+    1. Affiche un formulaire de recherche de ville
+    2. Montre les résultats météo + alertes de sécurité
+    3. Visualise les données de la DB avec des graphiques (Chart.js)
+  ============================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeGuard — Sécurité des Personnes</title>
+
+  <!-- Police Google Fonts : Outfit pour les titres, Inter pour le texte -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Chart.js : bibliothèque pour créer des graphiques interactifs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <style>
+    /* ===================================================
+       VARIABLES CSS — Modifiez ces couleurs pour changer
+       tout le thème d'un seul endroit
+    =================================================== */
+    :root {
+      --fond:       #0F1117;      /* Fond principal (très sombre) */
+      --carte:      #181B25;      /* Fond des cartes */
+      --bordure:    #252836;      /* Couleur des bordures */
+      --texte:      #E2E8F0;      /* Texte principal */
+      --gris:       #64748B;      /* Texte secondaire */
+      --bleu:       #3B82F6;      /* Couleur accent principale */
+      --vert:       #10B981;      /* Couleur "sûr" */
+      --orange:     #F59E0B;      /* Couleur "vigilance" */
+      --rouge:      #EF4444;      /* Couleur "danger" */
+    }
+
+    /* Reset de base */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--fond);
+      color: var(--texte);
+      min-height: 100vh;
+    }
+
+    /* ===================================================
+       EN-TÊTE
+    =================================================== */
+    header {
+      padding: 1.2rem 2rem;
+      border-bottom: 1px solid var(--bordure);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(15, 17, 23, 0.95);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(10px); /* Effet verre dépoli */
+    }
+
+    .logo {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--bleu);
+    }
+
+    .logo span { color: var(--texte); font-weight: 400; }
+
+    /* Petit badge "En ligne" avec point clignotant */
+    .badge-live {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+      color: var(--vert);
+      border: 1px solid rgba(16,185,129,0.3);
+      padding: 0.3rem 0.8rem;
+      border-radius: 20px;
+    }
+
+    .point-live {
+      width: 6px; height: 6px;
+      background: var(--vert);
+      border-radius: 50%;
+      animation: clignoter 1.5s infinite; /* Animation de clignotement */
+    }
+
+    @keyframes clignoter {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.2; }
+    }
+
+    /* ===================================================
+       CONTENU PRINCIPAL
+    =================================================== */
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+
+    /* ===================================================
+       SECTION RECHERCHE (haut de page)
+    =================================================== */
+    .section-recherche {
+      margin-bottom: 2.5rem;
+    }
+
+    .titre-page {
+      font-family: 'Outfit', sans-serif;
+      font-size: 2rem;
+      font-weight: 800;
+      margin-bottom: 0.5rem;
+    }
+
+    .titre-page .accent { color: var(--bleu); }
+
+    .sous-titre {
+      color: var(--gris);
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Barre de recherche */
+    .barre-recherche {
+      display: flex;
+      gap: 0;
+      max-width: 520px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--bordure);
+    }
+
+    .barre-recherche:focus-within {
+      border-color: var(--bleu); /* Surlignage quand actif */
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+    }
+
+    .barre-recherche input {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      background: var(--carte);
+      border: none;
+      outline: none;
+      color: var(--texte);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.95rem;
+    }
+
+    .barre-recherche input::placeholder { color: var(--gris); }
+
+    .btn-recherche {
+      padding: 0.75rem 1.5rem;
+      background: var(--bleu);
+      border: none;
+      color: white;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-recherche:hover    { background: #2563EB; }
+    .btn-recherche:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Boutons de villes rapides */
+    .villes-rapides {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.8rem;
+      flex-wrap: wrap;
+    }
+
+    .chip-ville {
+      padding: 0.3rem 0.9rem;
+      border: 1px solid var(--bordure);
+      border-radius: 20px;
+      font-size: 0.8rem;
+      color: var(--gris);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .chip-ville:hover { border-color: var(--bleu); color: var(--bleu); }
+
+    /* ===================================================
+       MESSAGE D'ERREUR
+    =================================================== */
+    .erreur {
+      display: none; /* Caché par défaut, affiché en JS */
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      color: var(--rouge);
+      padding: 0.8rem 1rem;
+      border-radius: 8px;
+      margin-top: 0.8rem;
+      font-size: 0.9rem;
+      max-width: 520px;
+    }
+
+    /* ===================================================
+       CHARGEMENT (spinner)
+    =================================================== */
+    .chargement {
+      display: none; /* Caché par défaut */
+      align-items: center;
+      gap: 0.8rem;
+      padding: 2rem;
+      color: var(--gris);
+    }
+
+    .chargement.visible { display: flex; }
+
+    .spinner {
+      width: 24px; height: 24px;
+      border: 3px solid rgba(59,130,246,0.2);
+      border-top-color: var(--bleu);
+      border-radius: 50%;
+      animation: tourner 0.7s linear infinite;
+    }
+
+    @keyframes tourner { to { transform: rotate(360deg); } }
+
+    /* ===================================================
+       CARTE RÉSULTAT MÉTÉO
+    =================================================== */
+    .carte-resultat {
+      display: none; /* Caché jusqu'à une recherche réussie */
+      background: var(--carte);
+      border: 1px solid var(--bordure);
+      border-radius: 12px;
+      margin-bottom: 2rem;
+      overflow: hidden;
+    }
+
+    .carte-resultat.visible { display: block; }
+
+    /* En-tête de la carte avec la ville et le niveau de risque */
+    .resultat-header {
+      padding: 1.2rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--bordure);
+    }
+
+    .nom-ville {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+
+    /* Badge de niveau de risque */
+    .badge-risque {
+      padding: 0.4rem 1rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .risque-sur      { background: rgba(16,185,129,0.15); color: var(--vert);   border: 1px solid rgba(16,185,129,0.3); }
+    .risque-vigilance { background: rgba(245,158,11,0.15);  color: var(--orange); border: 1px solid rgba(245,158,11,0.3); }
+    .risque-danger   { background: rgba(239,68,68,0.15);   color: var(--rouge);  border: 1px solid rgba(239,68,68,0.3); }
+
+    /* Grille des données météo (3 colonnes) */
+    .grille-meteo {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--bordure);
+    }
+
+    .meteo-item {
+      padding: 1.2rem 1.5rem;
+      border-right: 1px solid var(--bordure);
+      text-align: center;
+    }
+
+    .meteo-item:last-child { border-right: none; }
+
+    .meteo-valeur {
+      font-family: 'Outfit', sans-serif;
+      font-size: 2rem;
+      font-weight: 700;
+    }
+
+    .meteo-unite { font-size: 1rem; color: var(--gris); }
+    .meteo-label { font-size: 0.75rem; color: var(--gris); text-transform: uppercase; letter-spacing: 0.1em; margin-top: 0.3rem; }
+
+    /* Liste des alertes */
+    .section-alertes {
+      padding: 1.2rem 1.5rem;
+    }
+
+    .titre-alertes {
+      font-size: 0.75rem;
+      color: var(--gris);
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      margin-bottom: 0.8rem;
+    }
+
+    .alerte-item {
+      display: flex;
+      gap: 0.8rem;
+      align-items: flex-start;
+      padding: 0.8rem 1rem;
+      border-radius: 8px;
+      margin-bottom: 0.5rem;
+    }
+
+    .alerte-haute   { background: rgba(239,68,68,0.08);  border-left: 3px solid var(--rouge);  }
+    .alerte-moyenne { background: rgba(245,158,11,0.08); border-left: 3px solid var(--orange); }
+    .alerte-faible  { background: rgba(59,130,246,0.08); border-left: 3px solid var(--bleu);   }
+
+    .alerte-type    { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.2rem; }
+    .alerte-message { font-size: 0.85rem; color: var(--gris); }
+
+    /* Message si aucune alerte */
+    .aucune-alerte {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      color: var(--vert);
+      font-size: 0.9rem;
+      background: rgba(16,185,129,0.08);
+      border: 1px solid rgba(16,185,129,0.2);
+      padding: 0.8rem 1rem;
+      border-radius: 8px;
+    }
+
+    /* ===================================================
+       SECTION GRAPHIQUES (statistiques)
+    =================================================== */
+    .section-titre {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    /* Ligne décorative après le titre */
+    .section-titre::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--bordure);
+    }
+
+    /* Grille 2 colonnes pour les graphiques */
+    .grille-graphiques {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.2rem;
+      margin-bottom: 1.2rem;
+    }
+
+    /* Une carte de graphique */
+    .carte-graphique {
+      background: var(--carte);
+      border: 1px solid var(--bordure);
+      border-radius: 12px;
+      padding: 1.2rem;
+    }
+
+    .graphique-titre {
+      font-size: 0.8rem;
+      color: var(--gris);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 1rem;
+    }
+
+    /* Zone canvas des graphiques Chart.js */
+    .graphique-zone {
+      position: relative;
+      height: 220px;
+    }
+
+    /* ===================================================
+       TABLEAU D'HISTORIQUE (données brutes de la DB)
+    =================================================== */
+    .carte-tableau {
+      background: var(--carte);
+      border: 1px solid var(--bordure);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 3rem;
+    }
+
+    .tableau-header {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--bordure);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tableau-titre {
+      font-size: 0.8rem;
+      color: var(--gris);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    /* Bouton rafraîchir le tableau */
+    .btn-rafraichir {
+      padding: 0.3rem 0.8rem;
+      background: transparent;
+      border: 1px solid var(--bordure);
+      color: var(--gris);
+      font-size: 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-rafraichir:hover { border-color: var(--bleu); color: var(--bleu); }
+
+    table { width: 100%; border-collapse: collapse; }
+
+    th {
+      text-align: left;
+      padding: 0.7rem 1.2rem;
+      font-size: 0.7rem;
+      color: var(--gris);
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      border-bottom: 1px solid var(--bordure);
+    }
+
+    td {
+      padding: 0.75rem 1.2rem;
+      font-size: 0.85rem;
+      color: var(--gris);
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+    }
+
+    tr:hover td { background: rgba(255,255,255,0.02); color: var(--texte); }
+
+    /* Pastilles colorées dans le tableau */
+    .pastille {
+      display: inline-block;
+      padding: 0.15rem 0.6rem;
+      border-radius: 20px;
+      font-size: 0.75rem;
+    }
+
+    .pastille-vert   { background: rgba(16,185,129,0.15); color: var(--vert);   }
+    .pastille-orange { background: rgba(245,158,11,0.15);  color: var(--orange); }
+    .pastille-rouge  { background: rgba(239,68,68,0.15);   color: var(--rouge);  }
+
+    /* ===================================================
+       MESSAGE SERVEUR HORS LIGNE
+    =================================================== */
+    .bandeau-demo {
+      background: rgba(245,158,11,0.1);
+      border: 1px solid rgba(245,158,11,0.3);
+      color: var(--orange);
+      padding: 0.7rem 1rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-bottom: 1.5rem;
+      display: none; /* Affiché dynamiquement si le serveur ne répond pas */
+    }
+
+    /* ===================================================
+       RESPONSIVE — Adapte l'affichage sur mobile
+    =================================================== */
+    @media (max-width: 700px) {
+      .grille-graphiques { grid-template-columns: 1fr; }
+      .grille-meteo      { grid-template-columns: 1fr; }
+      main               { padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===================================================
+     EN-TÊTE
+=================================================== -->
+<header>
+  <div class="logo">Safe<span>Guard</span></div>
+  <div class="badge-live">
+    <div class="point-live"></div>
+    Surveillance active
+  </div>
+</header>
+
+<main>
+
+  <!-- ===================================================
+       SECTION RECHERCHE
+  =================================================== -->
+  <div class="section-recherche">
+    <h1 class="titre-page">Sécurité des <span class="accent">personnes</span></h1>
+    <p class="sous-titre">Entrez une ville pour analyser les risques météo en temps réel</p>
+
+    <!-- Barre de recherche -->
+    <div class="barre-recherche">
+      <input
+        type="text"
+        id="input-ville"
+        placeholder="Ex: Paris, Abidjan, London..."
+      />
+      <button class="btn-recherche" id="btn-chercher" onclick="rechercherVille()">
+        Analyser
+      </button>
+    </div>
+
+    <!-- Raccourcis de villes -->
+    <div class="villes-rapides">
+      <span class="chip-ville" onclick="rechercheRapide('Paris')">Paris</span>
+      <span class="chip-ville" onclick="rechercheRapide('Abidjan')">Abidjan</span>
+      <span class="chip-ville" onclick="rechercheRapide('London')">London</span>
+      <span class="chip-ville" onclick="rechercheRapide('Lagos')">Lagos</span>
+      <span class="chip-ville" onclick="rechercheRapide('Tokyo')">Tokyo</span>
+    </div>
+
+    <!-- Zone d'erreur (cachée par défaut) -->
+    <div class="erreur" id="zone-erreur"></div>
+  </div>
+
+  <!-- Bandeau mode démonstration (affiché si le serveur Flask n'est pas lancé) -->
+  <div class="bandeau-demo" id="bandeau-demo">
+    ⚠️ Serveur non détecté — Les graphiques affichent des données de démonstration.
+    Lancez <code>python app.py</code> pour connecter la base de données réelle.
+  </div>
+
+  <!-- ===================================================
+       CHARGEMENT + RÉSULTAT MÉTÉO
+  =================================================== -->
+
+  <!-- Spinner de chargement -->
+  <div class="chargement" id="chargement">
+    <div class="spinner"></div>
+    <span>Analyse en cours...</span>
+  </div>
+
+  <!-- Carte résultat (remplie par JavaScript) -->
+  <div class="carte-resultat" id="carte-resultat">
+    <div class="resultat-header">
+      <div>
+        <div class="nom-ville" id="res-ville">—</div>
+        <div style="font-size:0.8rem; color: var(--gris); margin-top: 0.2rem;" id="res-desc">—</div>
+      </div>
+      <div class="badge-risque" id="badge-risque">—</div>
+    </div>
+
+    <!-- 3 chiffres météo -->
+    <div class="grille-meteo">
+      <div class="meteo-item">
+        <div class="meteo-valeur" id="res-temp">—<span class="meteo-unite">°C</span></div>
+        <div class="meteo-label">Température</div>
+      </div>
+      <div class="meteo-item">
+        <div class="meteo-valeur" id="res-humi">—<span class="meteo-unite">%</span></div>
+        <div class="meteo-label">Humidité</div>
+      </div>
+      <div class="meteo-item">
+        <div class="meteo-valeur" id="res-vent">—<span class="meteo-unite"> m/s</span></div>
+        <div class="meteo-label">Vent</div>
+      </div>
+    </div>
+
+    <!-- Alertes de sécurité -->
+    <div class="section-alertes">
+      <div class="titre-alertes">// Alertes de sécurité</div>
+      <div id="liste-alertes"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================
+       GRAPHIQUES (visualisation des données de la DB)
+  =================================================== -->
+  <h2 class="section-titre">Analyse des données</h2>
+
+  <!-- Grille 2 graphiques en haut -->
+  <div class="grille-graphiques">
+
+    <!-- Graphique 1 : Donut — répartition des niveaux de risque -->
+    <div class="carte-graphique">
+      <div class="graphique-titre">Répartition des niveaux de risque</div>
+      <div class="graphique-zone">
+        <canvas id="graphique-risques"></canvas>
+        <!--
+          Chart.js crée un graphique dans ce <canvas>.
+          L'id "graphique-risques" est utilisé dans le JS ci-dessous
+          pour cibler ce canvas précisément.
+        -->
+      </div>
+    </div>
+
+    <!-- Graphique 2 : Barres horizontales — types d'alertes -->
+    <div class="carte-graphique">
+      <div class="graphique-titre">Types d'alertes les plus fréquents</div>
+      <div class="graphique-zone">
+        <canvas id="graphique-alertes"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Grille 2 graphiques en bas -->
+  <div class="grille-graphiques" style="margin-bottom: 2rem;">
+
+    <!-- Graphique 3 : Barres — activité des 7 derniers jours -->
+    <div class="carte-graphique">
+      <div class="graphique-titre">Requêtes API sur 7 jours</div>
+      <div class="graphique-zone">
+        <canvas id="graphique-timeline"></canvas>
+      </div>
+    </div>
+
+    <!-- Graphique 4 : Barres horizontales — villes les plus consultées -->
+    <div class="carte-graphique">
+      <div class="graphique-titre">Villes les plus consultées</div>
+      <div class="graphique-zone">
+        <canvas id="graphique-villes"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===================================================
+       TABLEAU — Données brutes de la base de données
+  =================================================== -->
+  <h2 class="section-titre">Historique base de données</h2>
+
+  <div class="carte-tableau">
+    <div class="tableau-header">
+      <div class="tableau-titre">Table : requetes (20 dernières entrées)</div>
+      <button class="btn-rafraichir" onclick="chargerHistorique()">↻ Rafraîchir</button>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Date / Heure</th>
+            <th>Ville</th>
+            <th>Temp (°C)</th>
+            <th>Vent (m/s)</th>
+            <th>Niveau de risque</th>
+            <th>Statut HTTP</th>
+          </tr>
+        </thead>
+        <tbody id="corps-tableau">
+          <!-- Rempli dynamiquement par la fonction chargerHistorique() -->
+          <tr>
+            <td colspan="7" style="text-align: center; padding: 2rem; color: var(--gris);">
+              Démarrez le serveur Python pour charger les données
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<!-- ===================================================
+     JAVASCRIPT — Logique du frontend
+=================================================== -->
+<script>
+
+  // ============================================================
+  // CONFIGURATION
+  // ============================================================
+
+  // Adresse du serveur Flask (à modifier si vous déployez ailleurs)
+  const SERVEUR = "http://localhost:5000";
+
+
+  // ============================================================
+  // RECHERCHE D'UNE VILLE
+  // ============================================================
+
+  // Appelé quand on clique sur un chip de ville rapide
+  function rechercheRapide(ville) {
+    document.getElementById("input-ville").value = ville;
+    rechercherVille();
+  }
+
+  // Permet d'appuyer sur Entrée dans le champ de recherche
+  document.getElementById("input-ville").addEventListener("keypress", function(e) {
+    if (e.key === "Enter") rechercherVille();
+  });
+
+  // Fonction principale : appelle l'API backend et affiche les résultats
+  async function rechercherVille() {
+    const ville = document.getElementById("input-ville").value.trim();
+    if (!ville) return; // On ne fait rien si le champ est vide
+
+    // Affiche le spinner, cache les résultats précédents
+    document.getElementById("chargement").classList.add("visible");
+    document.getElementById("carte-resultat").classList.remove("visible");
+    document.getElementById("zone-erreur").style.display = "none";
+    document.getElementById("btn-chercher").disabled = true;
+
+    try {
+      // Appel à notre serveur Flask (qui appelle lui-même l'API OpenWeatherMap)
+      const reponse = await fetch(`${SERVEUR}/api/meteo/${encodeURIComponent(ville)}`);
+      const donnees = await reponse.json();
+
+      if (donnees.succes) {
+        afficherResultat(donnees);      // Mise à jour de la carte météo
+        chargerGraphiques();            // Rechargement des graphiques (nouvelles données en DB)
+        chargerHistorique();            // Rechargement du tableau
+      } else {
+        afficherErreur(donnees.erreur || "Ville introuvable");
+      }
+
+    } catch (err) {
+      // Erreur de réseau : le serveur Flask n'est probablement pas lancé
+      afficherErreur("Impossible de joindre le serveur. Lancez : python app.py");
+      document.getElementById("bandeau-demo").style.display = "block";
+    }
+
+    // Cache le spinner dans tous les cas
+    document.getElementById("chargement").classList.remove("visible");
+    document.getElementById("btn-chercher").disabled = false;
+  }
+
+  // Remplit la carte de résultat avec les données reçues
+  function afficherResultat(d) {
+    // Mise à jour des champs texte
+    document.getElementById("res-ville").textContent = `${d.ville}, ${d.pays}`;
+    document.getElementById("res-desc").textContent  = d.description;
+    document.getElementById("res-temp").innerHTML    = `${d.temperature}<span class="meteo-unite">°C</span>`;
+    document.getElementById("res-humi").innerHTML    = `${d.humidite}<span class="meteo-unite">%</span>`;
+    document.getElementById("res-vent").innerHTML    = `${d.vent}<span class="meteo-unite"> m/s</span>`;
+
+    // Badge de risque selon le niveau retourné
+    const badge = document.getElementById("badge-risque");
+    const classes = {
+      "sûr":       ["✓ Sécurisé",  "risque-sur"],
+      "vigilance": ["⚠ Vigilance", "risque-vigilance"],
+      "danger":    ["✕ Danger",    "risque-danger"]
+    };
+    const [texte, classe] = classes[d.niveau_risque] || ["?", "risque-sur"];
+    badge.textContent = texte;
+    badge.className   = `badge-risque ${classe}`;
+
+    // Affichage des alertes
+    const listeAlertes = document.getElementById("liste-alertes");
+    if (d.alertes.length === 0) {
+      listeAlertes.innerHTML = `<div class="aucune-alerte">✓ Aucune alerte — Conditions météo favorables</div>`;
+    } else {
+      listeAlertes.innerHTML = d.alertes.map(a => `
+        <div class="alerte-item alerte-${a.severite}">
+          <div>
+            <div class="alerte-type">${a.type}</div>
+            <div class="alerte-message">${a.message}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Affiche la carte
+    document.getElementById("carte-resultat").classList.add("visible");
+  }
+
+  // Affiche un message d'erreur sous la barre de recherche
+  function afficherErreur(message) {
+    const zone = document.getElementById("zone-erreur");
+    zone.textContent = `⚠ ${message}`;
+    zone.style.display = "block";
+  }
+
+
+  // ============================================================
+  // GRAPHIQUES — Créés avec Chart.js
+  // ============================================================
+
+  // Références globales aux graphiques (pour pouvoir les mettre à jour)
+  let chartRisques, chartAlertes, chartTimeline, chartVilles;
+
+  // Paramètres communs à tous les graphiques (thème sombre)
+  const optionsCommunes = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        labels: { color: "#94A3B8", font: { family: "Inter" } }
+      },
+      tooltip: {
+        backgroundColor: "#1E2433",
+        borderColor: "#252836",
+        borderWidth: 1,
+        titleColor: "#E2E8F0",
+        bodyColor: "#64748B",
+      }
+    }
+  };
+
+  // Appelé au chargement de la page et après chaque recherche
+  async function chargerGraphiques() {
+    try {
+      // Récupère les statistiques depuis le serveur Flask
+      const reponse = await fetch(`${SERVEUR}/api/stats`);
+      const stats   = await reponse.json();
+
+      if (stats.succes) {
+        creerGraphiqueRisques(stats.niveaux);
+        creerGraphiqueAlertes(stats.top_alertes);
+        creerGraphiqueTimeline(stats.timeline);
+        creerGraphiqueVilles(stats.top_villes);
+      }
+
+    } catch (err) {
+      // Serveur non disponible : on affiche des données de démo
+      chargerDemoGraphiques();
+    }
+  }
+
+  // --- GRAPHIQUE 1 : Donut — Répartition des niveaux de risque ---
+  function creerGraphiqueRisques(niveaux) {
+    // Détruit l'ancien graphique si il existe (pour éviter les doublons)
+    if (chartRisques) chartRisques.destroy();
+
+    // Mappe les données reçues sur les libellés/couleurs
+    const mapping = {
+      "sûr":       { label: "Sécurisé",  couleur: "#10B981" },
+      "vigilance": { label: "Vigilance", couleur: "#F59E0B" },
+      "danger":    { label: "Danger",    couleur: "#EF4444" }
+    };
+
+    const labels   = niveaux.map(n => mapping[n.niveau]?.label || n.niveau);
+    const valeurs  = niveaux.map(n => n.nb);
+    const couleurs = niveaux.map(n => mapping[n.niveau]?.couleur || "#64748B");
+
+    chartRisques = new Chart(
+      document.getElementById("graphique-risques"),  // Le canvas cible
+      {
+        type: "doughnut",  // Type "donut"
+        data: {
+          labels: labels,
+          datasets: [{
+            data: valeurs,
+            backgroundColor: couleurs,
+            borderWidth: 2,
+            borderColor: "#181B25",  // Fond de la carte
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          ...optionsCommunes,  // Spread des options communes
+          cutout: "65%",       // Épaisseur du donut
+        }
+      }
+    );
+  }
+
+  // --- GRAPHIQUE 2 : Barres horizontales — Types d'alertes ---
+  function creerGraphiqueAlertes(alertes) {
+    if (chartAlertes) chartAlertes.destroy();
+
+    chartAlertes = new Chart(
+      document.getElementById("graphique-alertes"),
+      {
+        type: "bar",
+        data: {
+          labels: alertes.map(a => a.type),
+          datasets: [{
+            label: "Nombre d'alertes",
+            data: alertes.map(a => a.nb),
+            backgroundColor: "rgba(239,68,68,0.6)",
+            borderColor: "#EF4444",
+            borderWidth: 1,
+            borderRadius: 4,
+          }]
+        },
+        options: {
+          ...optionsCommunes,
+          indexAxis: "y",  // "y" = barres horizontales (plus lisible pour des labels longs)
+          scales: {
+            x: { ticks: { color: "#64748B" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            y: { ticks: { color: "#94A3B8" }, grid: { display: false } }
+          }
+        }
+      }
+    );
+  }
+
+  // --- GRAPHIQUE 3 : Barres — Activité sur 7 jours ---
+  function creerGraphiqueTimeline(timeline) {
+    if (chartTimeline) chartTimeline.destroy();
+
+    chartTimeline = new Chart(
+      document.getElementById("graphique-timeline"),
+      {
+        type: "bar",
+        data: {
+          labels: timeline.map(t => t.jour),
+          datasets: [{
+            label: "Requêtes",
+            data: timeline.map(t => t.nb),
+            backgroundColor: "rgba(59,130,246,0.5)",
+            borderColor: "#3B82F6",
+            borderWidth: 1,
+            borderRadius: 4,
+          }]
+        },
+        options: {
+          ...optionsCommunes,
+          scales: {
+            x: { ticks: { color: "#64748B" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            y: { ticks: { color: "#64748B" }, grid: { color: "rgba(255,255,255,0.05)" }, beginAtZero: true }
+          }
+        }
+      }
+    );
+  }
+
+  // --- GRAPHIQUE 4 : Barres — Villes les plus consultées ---
+  function creerGraphiqueVilles(villes) {
+    if (chartVilles) chartVilles.destroy();
+
+    chartVilles = new Chart(
+      document.getElementById("graphique-villes"),
+      {
+        type: "bar",
+        data: {
+          labels: villes.map(v => v.ville),
+          datasets: [{
+            label: "Requêtes",
+            data: villes.map(v => v.nb),
+            backgroundColor: [
+              "rgba(16,185,129,0.6)",  // Vert
+              "rgba(59,130,246,0.6)",  // Bleu
+              "rgba(245,158,11,0.6)",  // Orange
+              "rgba(168,85,247,0.6)",  // Violet
+              "rgba(239,68,68,0.6)",   // Rouge
+            ],
+            borderWidth: 0,
+            borderRadius: 6,
+          }]
+        },
+        options: {
+          ...optionsCommunes,
+          scales: {
+            x: { ticks: { color: "#64748B" }, grid: { display: false } },
+            y: { ticks: { color: "#64748B" }, grid: { color: "rgba(255,255,255,0.05)" }, beginAtZero: true }
+          }
+        }
+      }
+    );
+  }
+
+  // --- Données de démonstration si le serveur est hors ligne ---
+  function chargerDemoGraphiques() {
+    creerGraphiqueRisques([
+      { niveau: "sûr",       nb: 12 },
+      { niveau: "vigilance", nb: 5 },
+      { niveau: "danger",    nb: 3 }
+    ]);
+    creerGraphiqueAlertes([
+      { type: "Orage",        nb: 8 },
+      { type: "Vent violent", nb: 5 },
+      { type: "Canicule",     nb: 4 },
+      { type: "Neige",        nb: 2 },
+    ]);
+    creerGraphiqueTimeline([
+      { jour: "2025-01-01", nb: 3 },
+      { jour: "2025-01-02", nb: 5 },
+      { jour: "2025-01-03", nb: 2 },
+      { jour: "2025-01-04", nb: 8 },
+      { jour: "2025-01-05", nb: 6 },
+    ]);
+    creerGraphiqueVilles([
+      { ville: "Paris",   nb: 6 },
+      { ville: "Abidjan", nb: 5 },
+      { ville: "London",  nb: 3 },
+      { ville: "Lagos",   nb: 3 },
+      { ville: "Tokyo",   nb: 2 },
+    ]);
+  }
+
+
+  // ============================================================
+  // TABLEAU D'HISTORIQUE — données brutes de la base SQLite
+  // ============================================================
+
+  async function chargerHistorique() {
+    try {
+      const reponse = await fetch(`${SERVEUR}/api/historique`);
+      const data    = await reponse.json();
+
+      if (!data.succes) return;
+
+      const corps = document.getElementById("corps-tableau");
+
+      if (data.donnees.length === 0) {
+        corps.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--gris)">Aucune donnée en base</td></tr>`;
+        return;
+      }
+
+      // Génère une ligne HTML pour chaque entrée de la DB
+      corps.innerHTML = data.donnees.map(ligne => {
+        // Pastille colorée selon le niveau de risque
+        const pastilles = {
+          "sûr":       "pastille-vert",
+          "vigilance": "pastille-orange",
+          "danger":    "pastille-rouge",
+          "erreur":    "pastille-rouge"
+        };
+        const classPastille = pastilles[ligne.niveau_risque] || "";
+
+        return `
+          <tr>
+            <td style="color:var(--gris)">#${ligne.id}</td>
+            <td>${ligne.date_heure}</td>
+            <td style="color:var(--texte); font-weight:500">${ligne.ville || "—"}</td>
+            <td>${ligne.temperature !== null ? ligne.temperature + "°C" : "—"}</td>
+            <td>${ligne.vent_ms !== null ? ligne.vent_ms + " m/s" : "—"}</td>
+            <td>
+              <span class="pastille ${classPastille}">
+                ${ligne.niveau_risque || "—"}
+              </span>
+            </td>
+            <td>
+              <span class="pastille ${ligne.statut_http === 200 ? 'pastille-vert' : 'pastille-rouge'}">
+                ${ligne.statut_http}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+    } catch (err) {
+      // Serveur non disponible, le message par défaut reste affiché
+    }
+  }
+
+
+  // ============================================================
+  // INITIALISATION — Chargé dès que la page s'ouvre
+  // ============================================================
+  chargerGraphiques();   // Charge les graphiques (données réelles ou démo)
+  chargerHistorique();   // Charge le tableau d'historique
+
+</script>
+</body>
+</html>

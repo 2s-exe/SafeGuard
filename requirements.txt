@@ -1,0 +1,9 @@
+# ============================================================
+# requirements.txt — Bibliothèques Python à installer
+# ============================================================
+# Installation : pip install -r requirements.txt
+# ============================================================
+
+flask==3.0.0         # Framework web Python (crée le serveur)
+flask-cors==4.0.0    # Autorise les requêtes depuis le navigateur
+requests==2.31.0     # Pour appeler des APIs externes
